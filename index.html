@@ -94,6 +94,25 @@ button[data-busy]{cursor:progress}
 @keyframes keyturn{0%,30%{transform:rotate(-35deg)}75%,100%{transform:rotate(35deg)}}
 @media(prefers-reduced-motion:reduce){*,:before,:after{animation:none!important}}
 @media(max-width:380px){html[lang=en] .stage .segment button{padding:6px;font-size:13px}html[lang=en] .stage select{font-size:13px}html[lang=en] .tabrow button{padding:6px;font-size:13px}}
+.partButton{min-height:46px;display:inline-flex;gap:10px;font-size:21px;padding:6px 14px;color:#fff;background:#202125;border-color:#3d3e44;font-weight:700}
+.partButton .ico:first-child{color:var(--orange);height:23px;width:23px}
+.partButton .ico:last-child{color:#b4b5be;width:17px}
+.picker{gap:12px}
+.pick{position:relative;display:flex;flex-direction:column;gap:4px;padding:16px 3px;background:#18191c;color:#c6c7ce;border-radius:17px}
+.pick strong{font-size:18px;color:#fff}.pick i{position:absolute;top:9px;right:9px;color:var(--orange)}
+.pick.chosen{background:#332520;color:#ff946d;border-color:var(--orange)}
+.pick small{font-size:13px}
+.targetInfo{margin-top:14px;padding-top:9px;border-top:1px solid var(--line);font-size:14px}
+.targetInfo small{display:block}
+.tomline{display:grid;gap:6px;grid-template-columns:repeat(3,1fr)}
+.tomline button{display:flex;flex-direction:column;gap:2px;padding:10px 0}
+.tomline b{font-size:15px}
+#kit{font-size:14px}
+.partMini{display:flex;justify-content:flex-start;margin-bottom:14px}
+.partMini button{font-size:16px;min-height:38px}
+@media(max-width:600px){.partButton{font-size:17px;gap:6px;padding:6px 9px;min-height:39px}.partButton .ico:first-child{height:19px;width:19px}.intro .preset{flex:1;width:auto;min-width:0}.intro h1{flex:none}.picker{gap:9px}.pick strong{font-size:17px}.pick small{font-size:12px}.pick{padding:12px 2px}#kit{max-width:59%}}
+@media(max-width:380px){.partButton{font-size:15px;gap:4px}.pick>svg{width:72px}.pick small{font-size:12px}.picker{gap:6px}}
+@media(min-width:961px){.cols.tune{align-items:start}.stage{min-height:0;position:sticky;top:16px}.tune>.stack>.card:nth-child(2){flex:none}}
 </style></head><body><div id="app"></div><noscript>JavaScript를 켜 주세요.</noscript>
 <script type="module">"use strict";
 (()=>{const modules={},cache={};function require(k){if(!cache[k]){const m=cache[k]={exports:{}};modules[k](m)}return cache[k].exports}
@@ -1394,10 +1413,10 @@ function peaks(z,sr,low,high){
  return res.sort((a,b)=>b.p-a.p)
 }
 function detect(x,sr,target,lock=false){
- const low=target?target*(lock?.96:.67):75,high=target?target*(lock?1.04:1.33):345
+ const low=target?target*(lock?.96:.67):50,high=target?target*(lock?1.04:1.33):345
  let votes=[]
  for(let offset of [0,.026,.052]){
-  const z=fft(x.subarray(offset*sr,(offset+.137)*sr),16384),ps=peaks(z,sr,60,900),noise=med(z.slice(60*16384/sr,900*16384/sr))
+  const z=fft(x.subarray(offset*sr,(offset+.137)*sr),16384),ps=peaks(z,sr,45,900),noise=med(z.slice(60*16384/sr,900*16384/sr))
   let ok=ps.filter(a=>a.f>=low&&a.f<=high&&a.p>noise*4&&a.p>ps[0].p*.09)
   const score=a=>a.p*(target?(.17+1/(1+(((a.f-target)/target)/.06)**2)):1/Math.sqrt(a.f))
   ok.sort((a,b)=>score(b)-score(a))
@@ -1422,7 +1441,7 @@ function analyze(x,sr){
  const ranges=hits.slice(0,48).map((pos,i)=>x.subarray(pos,Math.min(hits[i+1]||x.length,pos+sr*1.5)))
  let levels=ranges.map(y=>rms(y.subarray(0,sr*.05))),loud=levels.indexOf(Math.max(...levels)),y=ranges[loud]
  if(y.length<sr*.035)return null
- const z=fft(y.subarray(0,.12*sr)),p=peaks(z,sr,75,5500),tail=peaks(fft(y.subarray(sr*.12,sr*.31)),sr,100,5000)
+ const z=fft(y.subarray(0,.12*sr)),p=peaks(z,sr,50,5500),tail=peaks(fft(y.subarray(sr*.12,sr*.31)),sr,50,5000)
  let energy=0,bright=0,centroid=0
  for(let i=1;i<z.length&&i*sr/8192<10000;i++){let f=i*sr/8192,v=z[i]**2;energy+=v;centroid+=v*f;if(f>2500)bright+=v}
  let env=[],k=sr*.005|0
@@ -1436,17 +1455,18 @@ function analyze(x,sr){
 function synth(sr,params,mode='center'){
  const {a,b,shell=0,depth=5.5,size=14,wire=20,tension=55,mute=0,head=0,reso=0,bpm=102}=params
  const grid=60/bpm/4,groove=mode==='funk'||mode==='rock',x=new Float32Array(Math.ceil(sr*(groove?grid*32+1:mode==='roll'?2:1.6)))
- const pitch=Math.sqrt(a*b)*.63*14/size*(1-(depth-5.5)*.019)
+ const isTom=params.tom??(part!==0)
+ const pitch=isTom?(params.body||Math.sqrt(a*b)/1.67)*(1-(depth-10)*.008):Math.sqrt(a*b)*.63*14/size*(1-(depth-5.5)*.019)
  function strike(time,g,kind){
-  let start=time*sr|0,metal=[1,1.25,.72,1.08][shell],duration=(.16+depth*.012)*[1,.81,.64][head]*metal/(1+mute*.75)
-  let prev=0,hi=0,rim=kind==='rim',snare=wire/20*(.25+tension*.012),v=0
+  let start=time*sr|0,metal=[1,1.25,.72,1.08][shell],duration=(isTom?(.23+depth*.016)*(size/12)**.4*[1,.84,1.08][reso]/(1+Math.abs(Math.log(a/b))*.9):.16+depth*.012)*[1,.81,.64][head]*metal/(1+mute*.75)
+  let prev=0,hi=0,rim=kind==='rim',snare=isTom?0:wire/20*(.25+tension*.012),v=0
   for(let i=0;i<sr*1.4&&start+i<x.length;i++){
    let t=i/sr,w=2*Math.PI*t,r=Math.random()*2-1
    hi=(r-prev)*.52;prev=r
    let body=Math.sin(w*pitch+1.1*(1-Math.exp(-t*65)))*Math.exp(-t/duration)
    let ring=(.3*Math.sin(w*a)+.22*Math.sin(w*b)+.18*Math.sin(w*pitch*2.68)+.11*Math.sin(w*pitch*3.81))*Math.exp(-t/duration*1.45)
    let snap=hi*snare*Math.exp(-t*(8+tension*.13+reso*4+mute*3))*(kind==='ghost'?1.4:1)
-   v=.48*body+ring*metal+snap+(r*1.1+(rim?Math.sin(w*1724):0))*Math.exp(-t*(rim?65:165))
+   v=.48*body+ring*metal+snap+(r*(isTom?.56:1.1)+(rim?Math.sin(w*1724):0))*Math.exp(-t*(rim?65:165))
    x[start+i]+=g*v*.48
   }
  }
@@ -1581,13 +1601,134 @@ const check=(id,s,v)=>'<label><input type="checkbox" id="'+id+'" '+(v?'checked':
 const range=(id,v,lo=0,hi=100,step=1)=>'<input type="range" aria-label="'+id+'" id="'+id+'" min="'+lo+'" max="'+hi+'" step="'+step+'" value="'+v+'" style="--pct:'+((v-lo)/(hi-lo)*100)+'%">'
 const round=Math.round,hz=v=>v?v.toFixed(1)+' Hz':'—',sign=v=>(v>0?'+':'')+v.toFixed(1),two=v=>String(v).padStart(2,'0')
 let page='Tune',topic=0,lab='ab',explore='all',filter='',vol=get('volume',22),mode=get('mode','pulse'),side=0,ix=0,reading=null,samples=[],live=false,muted=0,player='',pending=false,rec='',buf=[],recSR
+// The kit pitches are center-hit fundamentals. Each head is tuned at the lugs.
+let part=0
+const partName=(id=part)=>t(['스네어','하이 탐','미드 탐','로우 탐'][id],['Snare','High tom','Mid tom','Low tom'][id])
+const layouts=[
+ [[10,131],[12,98],[16,73.4]],[[10,131],[12,110],[14,87.3]],
+ [[12,110],[13,87.3],[16,69.3]],[[12,110],[14,87.3],[16,65.4]]
+]
+const kitIndex=()=>clamp(parseInt(get('kit',0))||0,0,3)
+const dimension=(id=part)=>id?layouts[kitIndex()][id-1]:[14,0]
+const presetLinks={
+ tb:'https://tune-bot.com/tuning-guide/',
+ dw:'https://support.dwdrums.com/hc/en-us/articles/18798461437339-How-do-I-tune-my-drums',
+ remo:'https://support.remo.com/hc/en-us/articles/17972112471444-How-do-I-tune-my-drums',
+ yamaha:'https://faq.yamaha.com/ca/s/article/000001161'
+}
+const refLink=(src,label)=>'<a rel="noopener" target="_blank" href="'+presetLinks[src]+'">'+label+'</a>'
+const modes=()=>[t('긴 울림','High'),t('최대 울림','Maximum'),t('중간 울림','Medium'),t('짧은 울림','Low')]
+const formula=[[1.5,1.85],[1.75,1.75],[1.4,2],[1.2,2.3]]
+// Tune-Bot Tables 3, 2, 4, 5 (four-tom example).
+const direct={
+ 10:[147,[221,272],[257,257],[206,294],[176,338]],
+ 12:[124,[186,229],[217,217],[174,248],[149,285]],
+ 14:[98,[147,181],[172,172],[137,196],[118,225]],
+ 16:[73.4,[110,136],[128,128],[103,147],[88,169]]
+}
+function tomRows(id=part){
+ const [size,f]=dimension(id),rows=[]
+ const add=(name,a,b,body,src,info,kind='guide')=>rows.push({name,a,b,body,src,info,kind,size,tom:true})
+ const label=(h)=>pitchName(h)+' · '+h+' Hz'
+ formula.forEach(([top,btm],i)=>{
+  add('Tune-Bot · '+modes()[i]+' · '+pitchName(f),round(f*top),round(f*btm),f,'tb',
+   t('3탐 공식표의 기본음과 권장 배율로 계산','Calculated from the 3-tom chart and guide ratios')+' · '+label(f)+' × '+top+' / '+btm)
+ })
+ let base=round(f*1.75),raised=round(base*2**(1/12))
+ add(t('DW · 상피 높게','DW · Higher batter'),raised,base,null,'dw',t('DW는 상피를 약간 높게 권장해요. 반음 차이와 Hz는 drumtuna 예시예요.','DW recommends a slightly higher batter. The semitone and Hz are drumtuna examples.'),'brand')
+ add(t('Remo · 하피 반음 위','Remo · Reso +1 semitone'),base,raised,null,'remo',t('Remo가 예로 든 하피 반음 위를 적용했어요. 기준 Hz는 drumtuna 계산값이에요.','Remo suggests a half-step higher reso as an example. Base Hz calculated by drumtuna.'),'brand')
+ if(direct[size]){
+  const [center,...pairs]=direct[size]
+  pairs.forEach(([x,y],i)=>add('Tune-Bot · '+t('공식표','Chart')+' '+[3,2,4,5][i]+' · '+modes()[i],x,y,center,'tb',t('4탐 공식표 수록값','Published four-tom example')+' · '+size+'″ · '+label(center)))
+ }
+ return rows
+}
+const configKey=(id=part)=>id?'tom-'+kitIndex()+'-'+id:'config'
+const savedKey=()=>part?'saved-'+part+'-'+dimension()[0]:'saved'
+const memories={},audioShelf={},synthShelf={}
+function partConfig(id){
+ const key=configKey(id)
+ if(memories[key])return memories[key]
+ const d=get(key,null)
+ if(d)return d
+ const [size]=dimension(id),first=id?tomRows(id)[0]:{a:280,b:390}
+ const n=size>=14?8:6
+ return {a:first.a,b:first.b,p:0,n,auto:true,voice:false,lock:false,vals:[Array(n).fill(null),Array(n).fill(null)],learn:{}}
+}
+function switchTo(id,kit=kitIndex()){
+ if(![0,1,2,3].includes(id))return
+ stop();persist()
+ const old=configKey();audioShelf[old]=clips;synthShelf[old]=synthState
+ part=id;put('kit',kit)
+ const key=configKey();cfg=partConfig(id)
+ ;({a,b,n,p,vals,learn}=cfg)
+ saved=get(savedKey(),[]);clips=audioShelf[key]||{}
+ synthState=synthShelf[key]||{a,b,wire:id?0:20,size:dimension()[0],depth:id?[0,8,10,14][id]:5.5,shell:id?2:0,head:0,reso:0,tension:55,mute:0,bpm:102}
+ topic=0;side=ix=0;filter='';explore='all';lab='ab';go('Tune')
+}
+function drumIcon(id){
+ const r=[33,23,27,31][id],h=[15,23,28,34][id],y=[24,20,18,14][id],b=y+h,l=44-r,w=44+r
+ return '<svg viewBox="0 0 88 70" width="88" height="70" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8">'+
+ (id===3?'<path d="M17 36 12 65M71 36 76 65M44 50v13" stroke-width="2.6"/>':'')+
+ '<path d="M'+l+' '+y+'v'+h+'q'+r+' 18 '+r*2+' 0v-'+h+'z" fill="currentColor" fill-opacity=".18"/>'+
+ '<ellipse cx="44" cy="'+y+'" rx="'+r+'" ry="10" fill="#26272d"/><ellipse cx="44" cy="'+y+'" rx="'+(r-4)+'" ry="6.4" fill="currentColor" fill-opacity=".2" stroke-width="1"/>'+
+ [-.85,-.42,0,.42,.85].map(k=>'<path stroke-width="2.6" d="M'+(44+r*k)+' '+(y+10*Math.sqrt(1-k*k)-1)+'v'+(h-1)+'"/>').join('')+
+ '<path d="M'+l+' '+(b-4)+'q'+r+' 18 '+(r*2)+' 0"/>'+(id===0?'<path d="m18 11 40 14 M72 11 32 25" stroke-width="3" stroke-linecap="round"/>':'')+'</svg>'
+}
+function picker(){
+ stop()
+ modal(t('드럼 파트 선택','Choose a drum'),'<div class="grid picker">'+[0,1,2,3].map(id=>{
+  const s=partConfig(id)
+  return B('part:'+id,drumIcon(id)+'<strong>'+partName(id)+'</strong><small>'+dimension(id)[0]+'″ · '+s.a+' / '+s.b+' Hz</small>'+(id===part?'<i>'+ic('check')+'</i>':''),'','pick '+(id===part?'chosen':''),partName(id))
+ }).join('')+'</div>')
+}
+const partButton=()=>B('picker',partName()+ic('chevron-down'),'drum','partButton',t('파트 선택 · ','Choose drum · ')+partName())
+function kitName(i){return layouts[i].map(v=>v[0]+'″').join(' · ')}
+function kitPanel(){
+ return '<section class="card stack">'+title('drum',t('탐 세트','Tom set'))+
+ '<div class="between"><span class="meta">'+t('하이 · 미드 · 로우','High · Mid · Low')+'</span>'+sel('kit',layouts.map((v,i)=>[i,kitName(i)]),kitIndex(),t('탐 크기','Tom sizes'))+'</div>'+
+ '<div class="tomline">'+[1,2,3].map(id=>{let v=partConfig(id);return B('part:'+id,'<b>'+partName(id)+'</b><small>'+dimension(id)[0]+'″</small><small>'+v.a+' / '+v.b+'</small>','',id===part?'tinted':'')}).join('')+'</div>'+
+ sound('fill',t('세 탐 이어 듣기 · 합성음','Hear all three · synth'),'wide')+
+ '<small>'+t('세트별로 목표값과 러그 기록을 따로 보관해요.','Each layout retains its own targets and lug readings.')+'</small></section>'
+}
+function targetInfo(){
+ const r=part?tomRows()[p]:null
+ if(!part)return ''
+ return '<div class="targetInfo"><div class="between"><strong>'+dimension()[0]+'″ · '+(r?.body?t('기본음 ','Center ')+pitchName(r.body)+' '+r.body+' Hz':t('러그 기준','Lug targets'))+'</strong>'+B('guides',t('출처','Sources'),'info','flat small')+'</div>'+(r?'<small>'+esc(r.info)+'</small>':'')+'</div>'
+}
+function guides(){
+ modal(t('공식 가이드와 계산 기준','Guide sources'),'<div class="stack">'+refLink('tb','Tune-Bot · Drum Tuning Guide')+
+ note(t('3탐은 표 1의 기본음에 공명별 러그 배율을 곱해 정수로 반올림했어요. 공식표 2~5는 4탐 예시의 수록값을 그대로 사용해요. 스네어는 14인치 표를 참고했어요.','Three-tom targets use rounded Table 1 pitches × guide ratios. Tables 2–5 use published four-tom pairs. Snare values follow the 14″ table.'))+
+ refLink('dw','DW Drums')+note(t('DW는 상피를 조금 높게 권장해요. 앱에서는 상피를 반음 높인 예시를 제공해요.','DW suggests a slightly higher batter. This app uses one semitone as an example.'))+
+ refLink('remo','Remo')+note(t('Remo는 하피를 약간 높게, 예를 들어 반음 높게 권장해요. 두 브랜드 예시의 낮은 헤드는 기본음 × 1.75로 계산했어요.','Remo suggests a slightly higher reso, for example one semitone. Both examples start the lower head at 1.75 × the chart center.'))+
+ refLink('yamaha','Yamaha · Tom tuning')+note(t('센터를 치고 러그 편차를 맞춘 다음 다시 센터를 확인하세요. 헤드와 쉘에 따라 실제 기본음은 달라져요.','Check center pitch, equalize the lugs and recheck the center. Actual pitch varies by head and shell.'))+'</div>')
+}
+function tomDoctor(){
+ const before=clips.before,after=clips.after
+ const hints=[
+ t('두 헤드의 러그 편차를 줄여 보세요. 주변 탐을 하나씩 뮤트하면서 잔음이 사라지는지도 확인하세요.','Even out each head. Mute adjacent toms one at a time to check for sympathetic ringing.'),
+ t('두 헤드의 음정을 더 벌리거나 뮤트를 조금 추가하세요. 같은 위치에서 감쇠 시간을 비교하세요.','Increase head separation or add a little damping and compare decay.'),
+ t('뮤트를 줄이고 최대 울림 프리셋으로 양쪽 러그 음정을 맞춰 보세요.','Reduce damping and try the maximum resonance preset with both heads equal.'),
+ t('각 탐의 기본음을 먼저 비교하세요. 세 탐 이어 듣기로 간격을 확인한 뒤 한 탐씩 조정하세요.','Compare the center pitches. Listen to the three-tom preview, then adjust one drum at a time.')
+ ]
+ const status=vals.map((v,i)=>{let hits=v.filter(Number.isFinite);return '<div class="listrow"><b>'+t(i?'하피':'상피',i?'Reso':'Batter')+' '+hits.length+'/'+n+'</b><span>'+(hits.length<2?'—':t('편차 ','Spread ')+hz(Math.max(...hits)-Math.min(...hits)))+'</span></div>'}).join('')
+ return heading('Tom Doctor')+'<div class="cols"><div class="card stack">'+title('stethoscope',partName()+' · '+dimension()[0]+'″')+
+ '<div class="choices">'+[t('울렁거림','Warble'),t('긴 잔향','Long tail'),t('먹먹함','Choked'),t('탐 간격','Intervals')].map((label,i)=>B('issue:'+i,label,'',topic===i?'on':'')).join('')+'</div><div>'+hints[topic]+'</div>'+status+note(t('반대편 뮤트를 제거한 뒤 중앙을 세 번씩 같은 세기로 치세요.','Remove damping and play three consistent center hits.'))+
+ slot('before',t('조정 전','Before'))+slot('after',t('조정 후','After'))+'</div><div class="stack"><section class="card stack">'+title('activity',t('측정 결과','Test results'))+
+ (before&&after?compare('before','after')+match(before,after):note(t('조정 전과 후를 모두 녹음하면 기본음과 잔향을 비교해요.','Record both states to compare center pitch and decay.')))+
+ (before||after?B('toLab:'+(after?'after':'before'),t('배음 분석','Overtones'),'waves'):'')+
+ B('page:Tune',t('러그 점검','Check lugs'),'drum','action')+'</section>'+kitPanel()+limits()+'</div></div>'
+}
+
 let cfg=get('config',{a:280,b:390,n:8,p:0,auto:true,lock:false,voice:false,vals:[Array(8).fill(null),Array(8).fill(null)],learn:{}})
 let {a,b,n,p}=cfg,vals=cfg.vals,learn=cfg.learn
 let saved=get('saved',[]),clips={},posts=[],synthState={shell:0,head:0,wire:20,tension:55,depth:5.5,mute:0,size:14,reso:0,bpm:102,a,b}
 audio.setvol(vol/100)
-function persist(){put('config',{...cfg,a,b,n,p,vals,learn})}
+function persist(){cfg={...cfg,a,b,n,p,vals,learn};memories[configKey()]=cfg;put(configKey(),cfg)}
 const base=()=>({a,b,n}),target=()=>side===0?a:side===1?b:0,arr=()=>vals[side]||[],stat=()=>arr().filter(Number.isFinite)
-const names=()=>[t('펑크 록 · 고스트노트','Funk rock · Ghost notes'),'Low · E3','Medium · F♯3','Tight · G3','High · G♯3','Very high · A3','Dry rock',...window.original.slice(7,-1).map(r=>r[0]),t('직접 설정','Custom')]
+const names=()=>part?[...tomRows().map(r=>r.name),t('직접 설정','Custom')]:[t('펑크 록 · 고스트노트','Funk rock · Ghost notes'),'Low · E3','Medium · F♯3','Tight · G3','High · G♯3','Very high · A3','Dry rock',...window.original.slice(7,-1).map(r=>r[0]),t('직접 설정','Custom')]
+window.original.splice(-1,0,['Tune-Bot · F3',240,359,'Tune-Bot · 14″ · F3'],['Tune-Bot · A♯3',356,400,'Tune-Bot · 14″ · A♯3'])
+if(cfg.p===17&&(cfg.a!==240||cfg.b!==359))p=19
 function pname(){return names()[p]||names().at(-1)}
 let timeout
 function toast(s){clearTimeout(timeout);$('toast').textContent=s;timeout=setTimeout(()=>$('toast').textContent='',3600)}
@@ -1609,7 +1750,7 @@ function render(){
  $('nav').innerHTML=[['Tune','audio-lines'],['Doctor','stethoscope'],['Lab','flask-conical'],['Explore','compass'],['Band','users']].map(([k,i])=>B('page:'+k,k,i,page===k?'on':'')).join('')
  $('lang').textContent=en?'KO':'EN'
  $('main').innerHTML=page==='Tune'?tuner():page==='Doctor'?doctor():page==='Lab'?laboratory():page==='Explore'?library():band()
- if(page==='Tune')dial()
+ if(page!=='Tune')$('main').insertAdjacentHTML('afterbegin','<div class="partMini">'+partButton()+'</div>');if(page==='Tune')dial()
  if(page==='Lab')graphs()
  if(page==='Band')drawQR()
  paintPlay()
@@ -1617,31 +1758,31 @@ function render(){
 function go(k){stop();reading=null;$('dialog').close();page=k;render();scrollTo(0,0);}
 function tuner(){
  const faces=[t('상피','Batter'),t('하피','Reso'),t('기본음','Center')]
- return heading(t('스네어 튜너','Snare tuner'),'<div class="preset">'+ic('sliders-horizontal')+sel('preset',names().map((s,i)=>[i,s]),p,'Preset')+'</div>')+
- '<div class="cols tune"><section class="card stage"><div class="between">'+seg('side',faces.map((s,i)=>[i,s]),side)+sel('count',[6,8,10,12].map(v=>[v,v+t(' 러그',' lugs')]),n,'Lugs')+'</div>'+
+ return heading(partButton(),'<div class="preset">'+ic('sliders-horizontal')+sel('preset',names().map((s,i)=>[i,s]),p,'Preset')+'</div>')+
+ '<div class="cols tune"><section class="card stage"><div class="between">'+seg('side',faces.map((s,i)=>[i,s]),side)+sel('count',(part?[5,6,8,10,12]:[6,8,10,12]).map(v=>[v,v+t(' 러그',' lugs')]),n,'Lugs')+'</div>'+
  '<div class="drum"><div class="hoop"></div><div class="skin"></div><div class="ticks"></div><div class="ticks strong"></div><div id="lugs"></div><div class="dial"><b id="lugid"></b><div id="read" class="read"></div><div id="delta"></div><canvas id="wave" width="500" height="118"></canvas></div></div>'+
  '<div><div class="row"><button class="action grow" id="mic" data-do="mic"></button>'+(side===2?B('centerClear',t('초기화','Clear'),'rotate-ccw','big'):B('next',t('다음 러그','Next lug'),'skip-forward','big'))+'</div><p id="tip"></p></div></section>'+
  '<aside class="stack"><section class="card"><div class="between">'+title('waves',t('기준음','Reference tones'))+B('mode',mode==='pulse'?t('1초 재생','1 sec'):t('지속음','Hold'),'repeat','small flat')+'</div>'+
- '<div class="grid faces">'+[a,b].map((v,i)=>'<div class="face '+(i===side?'selected':'')+'"><div class="between"><b>'+faces[i]+' <small>'+(en?'Hz':i?'Reso':'Batter')+'</small></b>'+sound('tone'+i,'','icon play')+'</div><div class="stepper">'+B('step:'+i+':-1','','minus','icon','−1 Hz')+'<input id="freq'+i+'" type="number" aria-label="'+faces[i]+' Hz" inputmode="numeric" min="100" max="'+(i?400:600)+'" value="'+v+'">'+B('step:'+i+':1','','plus','icon','+1 Hz')+'</div></div>').join('')+'</div>'+
- '<div class="row volume">'+ic('volume-2')+range('volume',vol)+'<span id="pct">'+vol+'%</span></div><div class="row" style="margin-top:14px">'+sound('both',t('상·하피 비교','Compare'),'grow')+B('save',t('저장','Save'),'bookmark','')+'</div></section>'+
- '<section class="card" id="progress"></section>'+
+ '<div class="grid faces">'+[a,b].map((v,i)=>'<div class="face '+(i===side?'selected':'')+'"><div class="between"><b>'+faces[i]+' <small>'+(en?'Hz':i?'Reso':'Batter')+'</small></b>'+sound('tone'+i,'','icon play')+'</div><div class="stepper">'+B('step:'+i+':-1','','minus','icon','−1 Hz')+'<input id="freq'+i+'" type="number" aria-label="'+faces[i]+' Hz" inputmode="numeric" min="'+(part?60:100)+'" max="'+(i?400:600)+'" value="'+v+'">'+B('step:'+i+':1','','plus','icon','+1 Hz')+'</div></div>').join('')+'</div>'+
+ '<div class="row volume">'+ic('volume-2')+range('volume',vol)+'<span id="pct">'+vol+'%</span></div><div class="row" style="margin-top:14px">'+sound('both',t('상·하피 비교','Compare'),'grow')+B('save',t('저장','Save'),'bookmark','')+'</div>'+targetInfo()+'</section>'+
+ '<section class="card" id="progress"></section>'+(part?kitPanel():'')+
  '<details class="card"><summary>'+t('측정 설정과 회전량 학습','Measurement & key calibration')+'</summary><div class="stack"><div class="checks">'+check('lock',t('목표 ±4%에 고정','Lock ±4%'),cfg.lock)+check('voice',t('음성 안내','Voice'),cfg.voice)+'</div>'+note(t('처음에는 넓게 탐색하세요. 음정이 가까워지면 고정 모드를 켜서 다른 배음을 걸러내세요.','Start wide. Lock near your target to reject competing peaks.'))+B('learn',t('드럼키 회전량 학습','Learn key response'),'wrench')+B('cross',t('러그 간 영향 학습','Lug interaction'),'sliders-horizontal')+B('demo',t('합성 타격으로 측정 연습','Try a synthetic hit'),'circle-play')+'</div></details></aside></div>'
 }
 function dial(){
  if(!$('read'))return
- const v=reading??arr()[ix],d=v-target(),center=side===2
+ const v=reading??arr()[ix],d=v-target(),center=side===2,goal=part?tomRows()[p]?.body:null
  $('lugs').innerHTML=Array.from({length:n},(_,j)=>{
   let angle=2*Math.PI*j/n,z=arr()[j],diff=z-target()
   return '<div class="lugwrap '+(center?'':ix===j?'active':!z?'':Math.abs(diff)<=3?'good':diff>0?'high':'low')+'" style="left:'+(50+43*Math.sin(angle))+'%;top:'+(50-43*Math.cos(angle))+'%">'+B('lug:'+j,j+1,'','','Lug '+(j+1)+' '+hz(z))+'</div>'
  }).join('')
  $('lugid').textContent=center?'CENTER':'LUG '+two(ix+1)
- $('read').innerHTML=(v?v.toFixed(1):target()||'—')+'<span>Hz</span>'
+ $('read').innerHTML=(v?v.toFixed(1):target()||goal||'—')+'<span>Hz</span>'
  $('read').className='read'+(v?' long':'')
- $('delta').innerHTML=center?(v?pitchName(v):t('중앙 타격','Center hit')):!v?t('목표 주파수','Target pitch'):'<span class="'+(Math.abs(d)<=3?'ok':d>0?'accent':'blue')+'">'+sign(d)+' · '+(Math.abs(d)<=3?t('일치','In tune'):d>0?t('조금 풀기','Loosen'):t('조금 조이기','Tighten'))+(Math.abs(d)>3?'<span class="key '+(d>0?'reverse':'')+'">'+ic('wrench')+'</span>':'')+'</span>'
+ $('delta').innerHTML=center?(v?pitchName(v)+(goal?' · '+sign(v-goal)+' Hz':''):goal?t('목표 기본음','Center target'):t('중앙 타격','Center hit')):!v?t('목표 주파수','Target pitch'):'<span class="'+(Math.abs(d)<=3?'ok':d>0?'accent':'blue')+'">'+sign(d)+' · '+(Math.abs(d)<=3?t('일치','In tune'):d>0?t('조금 풀기','Loosen'):t('조금 조이기','Tighten'))+(Math.abs(d)>3?'<span class="key '+(d>0?'reverse':'')+'">'+ic('wrench')+'</span>':'')+'</span>'
  wave()
- $('tip').textContent=center?t('뮤트를 제거하고 스네어 중앙을 한 번씩 치세요.','Remove damping and tap the center.'):live?t('선택한 러그 안쪽을 가볍게 치세요.','Tap near the selected lug.'):t('와이어를 끄고 러그 안쪽 2~3cm를 가볍게 치세요.','Wires off. Tap 2–3 cm inside the rim.')
+ $('tip').textContent=center?t('뮤트를 제거하고 드럼 중앙을 한 번씩 치세요.','Remove damping and tap the center.'):live?t('선택한 러그 안쪽을 가볍게 치세요.','Tap near the selected lug.'):part?t('반대편을 뮤트하고 러그 안쪽 2~3cm를 가볍게 치세요.','Mute the opposite head. Tap 2–3 cm inside the rim.'):t('와이어를 끄고 러그 안쪽 2~3cm를 가볍게 치세요.','Wires off. Tap 2–3 cm inside the rim.')
  const hits=stat(),spread=hits.length>1?Math.max(...hits)-Math.min(...hits):0
- $('progress').innerHTML=center?title('crosshair',t('기본음 측정','Center pitch'))+note(t('양쪽 헤드를 자유롭게 울려 전체 드럼의 저역 피크를 추정해요. 러그 목표와 별개로 비교하세요.','Measures a low-frequency peak of the free drum independently of lug targets.'))+line+B('demo',t('합성음으로 테스트','Synthetic test'),'play','wide'):
+ $('progress').innerHTML=center?title('crosshair',t('기본음 측정','Center pitch'))+note(t('양쪽 헤드를 자유롭게 울려 전체 드럼의 저역 피크를 추정해요. 러그 목표와 별개로 비교하세요.','Measures a low-frequency peak of the free drum independently of lug targets.'))+(goal?'<div class="listrow">'+pitchName(goal)+' · '+goal+' Hz'+sound('centerHz',t('기본음 듣기','Play target'),'small')+'</div>':'')+line+B('demo',t('합성음으로 테스트','Synthetic test'),'play','wide'):
  '<div class="between">'+title('scan-line',t('러그 측정','Lug scan'))+'<span class="meta"><strong class="accent">'+hits.length+'</strong> / '+n+'</span></div><div class="progress">'+arr().map((v,j)=>'<i class="'+(v?'done':j===ix?'now':'')+'"></i>').join('')+'</div>'+
  '<div class="between"><b>'+t('러그 ','Lug ')+two(ix+1)+'</b><span class="meta">'+(hits.length>1?t('최대 편차 ','Spread ')+hz(spread):t('목표 ','Target ')+target()+' Hz')+'</span></div>'+
  note(cfg.auto?t('세 번의 타격이 일치하면 자동으로 넘어가요.','Three consistent hits advance to the next lug.'):t('타격 후 기록 버튼으로 확정하세요.','Tap, then save the reading.'))+
@@ -1662,7 +1803,7 @@ function wave(data){
 }
 function selectLug(j){ix=j;samples=[];reading=null;muted=performance.now()+250;dial();speak()}
 function next(unsaved=false){
- let order=[];for(let i=0;i<n/2;i++){let j=i*([6,10].includes(n)?2:n===12?5:1)%(n/2);if(n===8)j=[0,2,1,3][i];order.push(j,j+n/2)}
+ let order=n===5?[0,2,4,1,3]:[];for(let i=0;n!==5&&i<n/2;i++){let j=i*([6,10].includes(n)?2:n===12?5:1)%(n/2);if(n===8)j=[0,2,1,3][i];order.push(j,j+n/2)}
  let pos=order.indexOf(ix)
  for(let i=1;i<=n;i++){let j=order[(pos+i)%n];if(!unsaved||!arr()[j]){selectLug(j);return}}
  stop();dial();$('tip').textContent=t('한 바퀴 완료! 편차가 큰 위치를 다시 확인하세요.','Scan complete. Recheck outliers.')
@@ -1691,11 +1832,11 @@ async function startMic(){
  if(!ok)return;pending=false;live=true;paintPlay();dial();speak()}catch{errorMic()}
 }
 function errorMic(){stop();modal(t('마이크 연결 확인','Check microphone'),note(t('Safari 또는 Chrome에서 이 사이트를 직접 열고, 주소창의 사이트 설정에서 마이크를 허용하세요. 다른 녹음 앱을 닫고 다시 시도하세요. 기준음과 직접 입력, 파일 분석은 권한 없이 사용할 수 있어요.','Open the site directly in Safari or Chrome and allow microphone access. Close other recording apps. You can still play tones, enter Hz and analyze files.')))}
-function setFreq(i,v){stop();v=clamp(round(v||100),100,i?400:600);if(i)b=v;else a=v;p=names().length-1;reading=null;persist();render()}
+function setFreq(i,v){stop();v=clamp(round(v||100),part?60:100,i?400:600);if(i)b=v;else a=v;p=names().length-1;Object.assign(synthState,{a,b});reading=null;persist();render()}
 function apply(data,idx=names().length-1){
- if(![6,8,10,12].includes(data.n)||!Number.isFinite(data.a)||!Number.isFinite(data.b))return
+ if(!(part?[5,6,8,10,12]:[6,8,10,12]).includes(data.n)||!Number.isFinite(data.a)||!Number.isFinite(data.b))return
  stop();if(n!==data.n){if(vals.flat().some(Boolean)&&!confirm(t('러그 수가 달라 기존 측정값을 초기화해요.','Different lug count. Reset the old readings?'))){render();return}n=data.n;vals=[Array(n).fill(null),Array(n).fill(null)];learn={}}
- a=data.a;b=data.b;p=idx;ix=0;side=0;reading=null;persist();go('Tune')
+ a=data.a;b=data.b;p=idx;Object.assign(synthState,{a,b});ix=0;side=0;reading=null;persist();go('Tune')
 }
 function turnHint(d){
  let rows=learn[side]||[],r=rows.filter(v=>Math.sign(v.turn)===-Math.sign(d)&&Math.abs(v.start-target())<45)
@@ -1737,6 +1878,7 @@ function putClip(k,c){
 const compare=(x,y)=>'<div class="row">'+sound('pair-'+x+'-'+y,t('순서대로 듣기','Play A / B'),'grow')+B('swap:'+x+':'+y,t('교체','Swap'),'arrow-left-right')+'</div>'
 function issues(){return [['깡통 소리','Tinny'],['쇳소리','Metallic ring'],['와옹 잔음','Warbling'],['먹먹한 고스트','Dull ghost'],['와이어 울림','Buzz'],['박스 같은 소리','Boxy'],['약한 어택','Soft attack'],['원하는 톤 찾기','Match tone']].map(v=>t(...v))}
 function doctor(){
+ if(part)return tomDoctor()
  const {off,on,g,h,rim}=clips
  let advice=[
  ['와이어를 끈 상태에서도 깡깡거리는지 들어 보세요. 러그 간 편차부터 줄이고, 중앙 타격에서 남는 배음이 줄었는지 비교하세요.','Listen with wires off. Even out large lug differences and compare the center hit again.'],
@@ -1771,15 +1913,15 @@ function ghost(c){
  return note(t('약타 고역 ','Soft highs ')+med(c.wire.slice(0,5)).toFixed(1)+'% · '+t('강약 폭 ','Range ')+c.spread.toFixed(1)+' dB · '+t('약타 변동계수 ','Soft CV ')+round(cv*100)+'%')+
  (v.length<5?note(t('감지된 타격이 5회 미만이에요. 간격을 늘려 보세요.','Fewer than 5 hits. Space them farther apart.')):'')
 }
-function limits(){return '<details class="card"><summary>'+t('측정값 읽는 법','About the metrics')+'</summary>'+note(t('가장 큰 타격을 기준으로 저역 피크(75~345 Hz), 2.5 kHz 이상 에너지 비율, 최대 진폭에서 20 dB 감소할 때까지의 시간을 추정해요. ≥는 구간이 짧아 끝을 못 찾은 경우예요. 고스트는 첫 5타의 3 kHz 이상 비율과 타격 크기 변동, 전체의 강약 차이를 써요. 방·마이크·연주에 영향을 받으며 와이어만 분리한 수치가 아니에요.','Uses the loudest hit to estimate body (75–345 Hz), energy above 2.5 kHz and a 20 dB decay. ≥ means the tail is truncated. Ghost analysis uses energy above 3 kHz and level variation for the first 5 hits, plus full dynamic range. Room, phone and stroke affect these estimates.'))+'</details>'}
+function limits(){if(part)return '<details class="card"><summary>'+t('측정값 읽는 법','About the metrics')+'</summary>'+note(t('가장 큰 타격에서 50~345 Hz 저역 피크와 2.5 kHz 이상 에너지 비율, 20 dB 감쇠 시간을 추정해요. ≥는 잔음 측정이 끝나기 전에 녹음이 끊긴 경우예요.','Uses the loudest hit to estimate body (50–345 Hz), highs above 2.5 kHz and 20 dB decay. ≥ indicates a truncated tail.'))+'</details>';return '<details class="card"><summary>'+t('측정값 읽는 법','About the metrics')+'</summary>'+note(t('가장 큰 타격을 기준으로 저역 피크(50~345 Hz), 2.5 kHz 이상 에너지 비율, 최대 진폭에서 20 dB 감소할 때까지의 시간을 추정해요. ≥는 구간이 짧아 끝을 못 찾은 경우예요. 고스트는 첫 5타의 3 kHz 이상 비율과 타격 크기 변동, 전체의 강약 차이를 써요. 방·마이크·연주에 영향을 받으며 와이어만 분리한 수치가 아니에요.','Uses the loudest hit to estimate body (50–345 Hz), energy above 2.5 kHz and a 20 dB decay. ≥ means the tail is truncated. Ghost analysis uses energy above 3 kHz and level variation for the first 5 hits, plus full dynamic range. Room, phone and stroke affect these estimates.'))+'</details>'}
 function laboratory(){
- let tabs=seg('lab',[['ab',t('소리 비교','Match')],['peaks',t('배음 분석','Overtones')],['synth',t('가상 스네어','Virtual snare')]],lab,'tabrow')
+ let tabs=seg('lab',[['ab',t('소리 비교','Match')],['peaks',t('배음 분석','Overtones')],['synth',part?t('가상 탐','Virtual tom'):t('가상 스네어','Virtual snare')]],lab,'tabrow')
  const {A,B:Y}=clips
  if(lab==='synth')return heading('Sound Lab')+tabs+virtual()
  let k=lab==='peaks'?'A':'B'
  return heading('Sound Lab')+tabs+'<div class="cols"><div class="stack"><section class="card stack">'+title('headphones',lab==='ab'?'Sound Matching':'Overtone Analyzer')+
  note(t('녹음은 6초, 파일은 첫 15초를 분석해요. 녹음은 이 탭을 닫으면 사라져요.','Record 6 seconds or import the first 15 seconds. Clips stay in this tab until closed.'))+slot('A',lab==='peaks'?t('분석할 소리','Source'):t('A · 레퍼런스 / 조정 전','A · Reference / before'))+
- (lab==='ab'?slot('B',t('B · 내 스네어 / 조정 후','B · My snare / after'))+(A&&Y?compare('A','B'):''):'')+
+ (lab==='ab'?slot('B',t('B · 내 드럼 / 조정 후','B · My drum / after'))+(A&&Y?compare('A','B'):''):'')+
  B('example',t('합성 예시로 체험','Try synthetic example'),'circle-play','flat')+'</section>'+limits()+'</div><aside class="stack">'+
  (lab==='ab'?match(A,Y):'')+spectra(clips[k]?k:'A')+'</aside></div>'
 }
@@ -1801,18 +1943,18 @@ function match(A,Y){
 }
 function spectra(k){
  const c=clips[k]
- return '<section class="card stack">'+title('waves',t('스펙트럼','Spectrum')+' · '+k)+(c?'<canvas class="graph" id="graph" width="740" height="420" data-key="'+k+'"></canvas><small>'+t('위는 타격 초반의 세기, 아래는 시간에 따른 변화예요. 가로축은 주파수, 밝은색일수록 강해요.','Top: attack spectrum. Bottom: time runs downward. Brighter is louder. Horizontal axis is Hz.')+'</small><b>'+t('배음 대역을 눌러 들어 보세요','Tap a frequency band')+'</b><div class="choices">'+c.bands.map((z,i)=>sound('band-'+k+'-'+i,round(z.f)+' Hz','small')).join('')+'</div>'+range('band',round(c.bands[0]?.f||400),65,5500)+sound('filter-'+k,'<span id=bandtext>'+round(c.bands[0]?.f||400)+' Hz</span>','wide'):
+ return '<section class="card stack">'+title('waves',t('스펙트럼','Spectrum')+' · '+k)+(c?'<canvas class="graph" id="graph" width="740" height="420" data-key="'+k+'"></canvas><small>'+t('위는 타격 초반의 세기, 아래는 시간에 따른 변화예요. 가로축은 주파수, 밝은색일수록 강해요.','Top: attack spectrum. Bottom: time runs downward. Brighter is louder. Horizontal axis is Hz.')+'</small><b>'+t('배음 대역을 눌러 들어 보세요','Tap a frequency band')+'</b><div class="choices">'+c.bands.map((z,i)=>sound('band-'+k+'-'+i,round(z.f)+' Hz','small')).join('')+'</div>'+range('band',round(c.bands[0]?.f||400),50,5500)+sound('filter-'+k,'<span id=bandtext>'+round(c.bands[0]?.f||400)+' Hz</span>','wide'):
  note(t('녹음 후 주파수 그래프와 시간별 스펙트럼이 여기에 표시돼요.','Add audio for the spectrum and spectrogram.')))+'</section>'
 }
 function graphs(){
  if(!$('graph'))return
  const canvas=$('graph'),c=canvas.getContext('2d'),{sr,y}=clips[canvas.dataset.key]
- const pos=f=>Math.log(f/65)/Math.log(5500/65)*710+13
+ const pos=f=>Math.log(f/50)/Math.log(5500/50)*710+13
  let z=fft(y.subarray(0,sr*.14)),mx=Math.max(...z)||1
  function draw(arr,top,h,plot){
   if(plot)c.beginPath()
   for(let i=0;i<710;i++){
-   let f=65*Math.pow(5500/65,i/710),v=clamp(1+20*Math.log10((arr[round(f*arr.length*2/sr)]||1e-9)/mx)/65,0,1)
+   let f=50*Math.pow(5500/50,i/710),v=clamp(1+20*Math.log10((arr[round(f*arr.length*2/sr)]||1e-9)/mx)/65,0,1)
    if(plot)c.lineTo(i+13,top+h-h*v)
    else{c.fillStyle='rgb('+round(21+234*v)+','+round(23+107*v*v)+','+round(28+45*v)+')';c.fillRect(i+13,top,1,h)}
   }
@@ -1825,26 +1967,36 @@ function graphs(){
 }
 function virtual(){
  let s=synthState
- let inputs=[['a',t('상피','Batter'),100,600,1],['b',t('하피','Reso'),100,400,1],['tension',t('와이어 장력','Wire tension'),0,100,1],['bpm','BPM',60,200,1]]
+ let inputs=[['a',t('상피','Batter'),part?60:100,600,1],['b',t('하피','Reso'),part?60:100,400,1],['tension',t('와이어 장력','Wire tension'),0,100,1],['bpm','BPM',60,200,1]]
  let options=[['shell',t('쉘','Shell'),['Steel','Brass','Maple','Aluminum']],['head',t('상피','Batter'),['Single ply','Double ply','Controlled']],['reso',t('하피','Reso'),['3 mil','5 mil','2 mil']],['wire',t('와이어','Wires'),[0,12,16,20,24,30,42]],['size',t('지름','Diameter'),[10,12,13,14,15]],['depth',t('깊이','Depth'),[4,5,5.5,6,6.5,7,8]],['mute',t('뮤트','Damping'),[0,1,2,3]]]
- return '<div class="cols"><section class="card stack form">'+title('drum','Virtual Snare')+'<div class="grid">'+options.map(([k,l,o])=>'<label>'+l+sel('syn-'+k,o.map((v,i)=>[typeof v==='number'?v:i,v]),s[k])+'</label>').join('')+'</div>'+inputs.map(([k,l,m,M,step])=>'<label><span>'+l+'　<b id="val-'+k+'" class="accent">'+s[k]+'</b></span>'+range('syn-'+k,s[k],m,M,step)+'</label>').join('')+'</section><aside class="stack"><section class="card stack">'+title('music-2',t('연주 미리 듣기','Audition'))+'<div class="grid">'+['Center','Rimshot','Ghost','Buzz roll','Funk','Rock'].map((v,i)=>sound('syn-'+['center','rim','ghost','roll','funk','rock'][i],v)).join('')+'</div>'+note(t('막 진동과 노이즈를 조합한 합성음이에요. 실제 제품의 음색을 보장하지 않아요.','Synthesized modes and noise approximate a snare. This is not a product recording.'))+B('setSyn',t('이 주파수로 튜닝','Tune to these pitches'),'audio-lines','action')+B('getSyn',t('튜너의 목표값 가져오기','Use tuner targets'),'refresh-cw')+B('analyzeSyn',t('합성음을 A로 분석','Analyze synth as A'),'activity')+'</section></aside></div>'
+ if(part){
+ inputs=inputs.filter(v=>v[0]!=='tension')
+ options=options.filter(v=>v[0]!=='wire')
+ for(const v of options){
+  if(v[0]==='size')v[2]=[10,12,13,14,16]
+  if(v[0]==='depth')v[2]=[6,7,8,9,10,11,12,13,14,15,16]
+  if(v[0]==='reso')v[2]=['Single ply','Double ply','Thin']
+ }
+ }
+ return '<div class="cols"><section class="card stack form">'+title('drum',part?'Virtual Tom':'Virtual Snare')+'<div class="grid">'+options.map(([k,l,o])=>'<label>'+l+sel('syn-'+k,o.map((v,i)=>[typeof v==='number'?v:i,v]),s[k])+'</label>').join('')+'</div>'+inputs.map(([k,l,m,M,step])=>'<label><span>'+l+'　<b id="val-'+k+'" class="accent">'+s[k]+'</b></span>'+range('syn-'+k,s[k],m,M,step)+'</label>').join('')+'</section><aside class="stack"><section class="card stack">'+title('music-2',t('연주 미리 듣기','Audition'))+'<div class="grid">'+(part?['Center','Rim','Soft','Roll','Funk','Rock']:['Center','Rimshot','Ghost','Buzz roll','Funk','Rock']).map((v,i)=>sound('syn-'+['center','rim','ghost','roll','funk','rock'][i],v)).join('')+'</div>'+note(t('막 진동과 노이즈를 조합한 합성음이에요. 실제 제품의 음색을 보장하지 않아요.','Synthesized drum modes and noise. This is not a product recording.'))+B('setSyn',t('이 주파수로 튜닝','Tune to these pitches'),'audio-lines','action')+B('getSyn',t('튜너의 목표값 가져오기','Use tuner targets'),'refresh-cw')+B('analyzeSyn',t('합성음을 A로 분석','Analyze synth as A'),'activity')+'</section></aside></div>'
 }
 let dataList=[],fileslot='A',fetchError=false,loading=false
 function items(){
- return [...window.original.slice(0,-1).map((r,i)=>({name:names()[i],a:r[1],b:r[2],n,idx:i,kind:i>=7?'artist':'style',info:en?i===16?'Studio demo, not the artist’s tuning':i>=7?'Artist reference · Tune-Bot':i>0&&i<6?'Tune-Bot · 14″':'Experimental starting point':r[3]})),...saved.map((r,i)=>({...r,idx:i,kind:'saved'})),...posts]
+ if(part)return [...tomRows().map((r,i)=>({...r,idx:i,n})),...saved.map((r,i)=>({...r,idx:i,kind:'saved'}))]
+ return [...window.original.slice(0,-1).map((r,i)=>({name:names()[i],a:r[1],b:r[2],n,idx:i,kind:i>=17?'guide':i>=7?'artist':i>0&&i<6?'guide':'style',info:i>=17?r[3]:en?i===16?'Studio demo, not the artist’s tuning':i>=7?'Artist reference · Tune-Bot':i>0&&i<6?'Tune-Bot · 14″':'Experimental starting point':r[3]})),...saved.map((r,i)=>({...r,idx:i,kind:'saved'})),...posts]
 }
 function library(){
  return heading('Explore',B('publish',t('세팅 공유','Share settings'),'share-2','action'))+
- '<div class="stack"><div class="row wrap"><input class="grow" type="search" value="'+esc(filter)+'" placeholder="'+t('아티스트, 장르, 헤드 검색','Search tones or artists')+'" id="search">'+sel('category',[['all',t('전체','All')],['style',t('스타일','Styles')],['artist',t('아티스트','Artists')],['saved',t('저장됨','Saved')],],explore)+'</div><div class="tiles" id="tiles">'+tiles()+'</div>'+
- '<div class="meta">'+t('공개 세팅과 실험용 출발값이에요. 미리 듣기는 합성음이에요.','Reference pitches and experiments. Previews are synthetic.')+' <a target="_blank" rel="noopener" href="https://tune-bot.com/tuning-guide/">Tune-Bot Guide</a> · <a target="_blank" rel="noopener" href="https://tune-bot.com/artists/">Artists</a> · <a target="_blank" rel="noopener" href="https://circle-caper-b7db.squarespace.com/drum-samples/p/2011-pearl-chad-smith">Chad Smith Signature</a></div></div>'
+ '<div class="stack"><div class="row wrap"><input class="grow" type="search" value="'+esc(filter)+'" placeholder="'+t('아티스트, 장르, 헤드 검색','Search tones or artists')+'" id="search">'+sel('category',[['all',t('전체','All')],['guide',t('공식 가이드','Official guide')],...(part?[['brand',t('브랜드 응용','Brand examples')]]:[['style',t('스타일','Styles')],['artist',t('아티스트','Artists')]]),['saved',t('저장됨','Saved')],],explore)+'</div><div class="tiles" id="tiles">'+tiles()+'</div>'+
+ (part?B('guides',t('공식 가이드와 주파수 출처','Guides and sources'),'info'):'<div class="meta">'+t('공개 세팅과 실험용 출발값이에요. 미리 듣기는 합성음이에요.','Reference pitches and experiments. Previews are synthetic.')+' <a target="_blank" rel="noopener" href="https://tune-bot.com/tuning-guide/">Tune-Bot Guide</a> · <a target="_blank" rel="noopener" href="https://tune-bot.com/artists/">Artists</a> · <a target="_blank" rel="noopener" href="https://circle-caper-b7db.squarespace.com/drum-samples/p/2011-pearl-chad-smith">Chad Smith Signature</a></div>')+'</div>'
 }
 function tiles(){
  dataList=items().filter(r=>(explore==='all'||r.kind===explore)&&[r.name,r.info,r.a,r.b].join(' ').toLowerCase().includes(filter.toLowerCase()))
- return dataList.map((r,i)=>'<section class="card tile"><div class="between">'+tag(({tone:'Community',saved:'Saved',artist:'Artist',style:'Style'})[r.kind])+(r.kind==='saved'||r.kind==='tone'&&get('own',[]).includes(r.id)?B('remove:'+i,'','trash-2','icon flat','Delete'):B('favorite:'+i,'','bookmark','icon flat','Save'))+'</div><h3>'+esc(r.name)+'</h3><div class="freqs"><span class="accent">'+r.a+'</span> <small>Hz</small>　'+r.b+' <small>Hz</small></div><small class="grow">'+esc(r.info)+'</small><div class="row">'+sound('preset-'+i,t('합성음','Synth'),'grow')+B('use:'+i,t('적용','Apply'),'check','action grow')+'</div>'+(r.audio?sound('post-'+i,t('실제 녹음 듣기','Play recording'))+B('comparePost:'+i,t('A로 비교하기','Compare as A'),'headphones'):'')+'</section>').join('')||
+ return dataList.map((r,i)=>'<section class="card tile"><div class="between">'+tag(({guide:'Tune-Bot',brand:t('가이드 응용','Guide-based'),tone:'Community',saved:'Saved',artist:'Artist',style:'Style'})[r.kind])+(r.kind==='saved'||r.kind==='tone'&&get('own',[]).includes(r.id)?B('remove:'+i,'','trash-2','icon flat','Delete'):B('favorite:'+i,'','bookmark','icon flat','Save'))+'</div><h3>'+esc(r.name)+'</h3><div class="freqs"><span class="accent">'+r.a+'</span> <small>Hz</small>　'+r.b+' <small>Hz</small></div><small class="grow">'+esc(r.info)+'</small><div class="row">'+sound('preset-'+i,t('합성음','Synth'),'grow')+B('use:'+i,t('적용','Apply'),'check','action grow')+'</div>'+(r.audio?sound('post-'+i,t('실제 녹음 듣기','Play recording'))+B('comparePost:'+i,t('A로 비교하기','Compare as A'),'headphones'):'')+'</section>').join('')||
  '<div class="card">'+(loading?t('불러오는 중…','Loading…'):fetchError&&explore==='tone'?t('공유 목록에 연결할 수 없어요.','Community unavailable.'):t('표시할 톤이 없어요.','No matching tones.'))+'</div>'
 }
 function saveTone(row){
- saved=saved.filter(v=>v.name!==row.name);saved.unshift({name:row.name,a:row.a,b:row.b,n:row.n,info:row.info||''});put('saved',saved);toast(t('Explore의 저장됨에 추가했어요.','Saved in Explore.'))
+ saved=saved.filter(v=>v.name!==row.name);saved.unshift({name:row.name,a:row.a,b:row.b,n:row.n,info:row.info||''});put(savedKey(),saved);toast(t('Explore의 저장됨에 추가했어요.','Saved in Explore.'))
 }
 
 function submitForm(kind){
@@ -1858,16 +2010,16 @@ function submit(){
 }
 function roomURL(){
  const path=location.protocol==='file:'?'https://we4t.github.io/drumtuna/':location.origin+location.pathname
- return path+'#tune='+[a,b,n].join(',')
+ return path+'#tune='+(part?[a,b,n,part,kitIndex()]:[a,b,n]).join(',')
 }
 function band(){
  return heading('Band')+'<div class="cols"><div class="card stack">'+title('qr-code',t('합주실 튜닝 공유','Share this tuning'))+'<h2>'+a+' / '+b+' Hz · '+n+t(' 러그',' lugs')+'</h2>'+note(t('QR을 스캔하거나 링크를 열면 같은 상피·하피 목표와 러그 수를 불러올 수 있어요. 링크에는 녹음이나 개인 기록이 들어가지 않아요.','Scan the QR or open the link to load both targets and the lug count. Audio and personal records stay on the device.'))+'<canvas id="qr"></canvas>'+B('copy',t('링크 복사','Copy link'),'copy','action')+(navigator.share?B('sendTune',t('공유하기','Share'),'share-2'):'')+'</div><div class="card stack">'+title('users',t('팀 세팅 불러오기','Load team settings'))+'<input id="roomcode" type="text" placeholder="280,390,8"><div class="meta">'+t('받은 링크나 숫자 세 개를 입력하세요. 순서대로 상피 Hz, 하피 Hz, 러그 수예요.','Paste a link or enter batter Hz, reso Hz and lug count.')+'</div>'+B('join',t('불러오기','Load'),'drum')+note(t('이 버전은 QR과 링크로 세팅을 공유해요. 실시간 게시판과 녹음 업로드는 지원하지 않아요.','This edition shares settings via QR and link. Live message boards and recording uploads are unavailable.'))+'</div></div>'
 }
 function importTune(value){
  const row=value.split('#tune=').at(-1).trim().split(',').map(Number)
- const [a,b,n]=row
- if(row.length!==3||!row.every(Number.isInteger)||a<100||a>600||b<100||b>400||![6,8,10,12].includes(n))return toast(t('링크나 수치를 확인하세요.','Check the link or values.'))
- modal(t('공유받은 튜닝','Shared tuning'),'<div class="stack"><h2>'+a+' / '+b+' Hz · '+n+t(' 러그',' lugs')+'</h2>'+B('acceptTune:'+row.join(','),t('적용','Apply'),'check','action')+'</div>')
+ const [a,b,n,id=0,kit=0]=row
+ if(![3,5].includes(row.length)||!row.every(Number.isInteger)||id<0||id>3||kit<0||kit>3||a<(id?60:100)||a>600||b<(id?60:100)||b>400||!(id?[5,6,8,10,12]:[6,8,10,12]).includes(n))return toast(t('링크나 수치를 확인하세요.','Check the link or values.'))
+ modal(t('공유받은 튜닝','Shared tuning')+' · '+partName(id)+(id?' '+layouts[kit][id-1][0]+'″':''),'<div class="stack"><h2>'+a+' / '+b+' Hz · '+n+t(' 러그',' lugs')+'</h2>'+B('acceptTune:'+row.join(','),t('적용','Apply'),'check','action')+'</div>')
 }
 function drawQR(){
  if(!$('qr'))return
@@ -1904,8 +2056,8 @@ function livePlot(x,sr){
  if(++plotFrame%3)return
  const z=fft(plotHistory,4096),g=$('liveplot').getContext('2d')
  g.clearRect(0,0,720,172);g.fillStyle='#aeb0bb';g.font='21px Arial'
- for(let f of [100,200,400,800,1600,3200]){let px=20+Math.log2(f/80)*120;g.fillText(f,px-15,160)}
- g.beginPath();for(let j=0;j<680;j++){let f=80*2**(j/120),v=clamp(1+20*Math.log10(z[round(f*4096/sr)]+1e-10)/90,0,1);g.lineTo(j+20,131-v*125)}
+ for(let f of [50,100,200,400,800,1600,3200]){let px=20+Math.log2(f/50)*110;g.fillText(f,px-15,160)}
+ g.beginPath();for(let j=0;j<680;j++){let f=50*2**(j/110),v=clamp(1+20*Math.log10(z[round(f*4096/sr)]+1e-10)/90,0,1);g.lineTo(j+20,131-v*125)}
  g.strokeStyle='#ff794b';g.lineWidth=3;g.stroke()
 }
 let plotHistory,plotFrame=0
@@ -1923,15 +2075,18 @@ function peakCompare(A,Y){
 }
 
 function help(){
+ if(part){modal(partName()+' · '+t('빠른 사용법','Quick start'),'<div class="stack">'+note(t('탐 세트에서 크기를 고르고 상피와 하피의 러그 수를 확인하세요. 반대편만 가볍게 뮤트하고 각 러그 안쪽을 세 번씩 두드리세요.','Choose your kit and lug count. Lightly damp the opposite head and tap each lug three times.'))+note(t('러그를 맞춘 다음 뮤트를 제거하고 기본음 모드에서 중앙을 치세요. 작은 스피커에서는 저음이 작게 들릴 수 있어요.','Remove damping and check center pitch. Small speakers can sound quiet at low frequencies.'))+B('guides',t('공식 가이드','Official guides'),'info')+'</div>');return}
  modal(t('빠른 사용법','Quick start'),'<div class="stack">'+title('drum',t('러그 맞추기','Tuning lugs'))+note(t('상피나 하피와 러그 수를 선택하세요. 와이어를 끄고 반대쪽 헤드를 가볍게 뮤트하세요. 1번 위치를 정해 두고 밝게 표시된 러그 안쪽 2~3cm를 같은 세기로 세 번 칩니다.','Choose head and count. Turn off wires, lightly mute the opposite head. Pick a consistent lug 1, then tap 2–3 cm inside the highlighted lug three times.'))+
  note(t('화면 중앙은 타격 전 목표값, 타격 후 측정값이에요. 파랑은 낮음, 주황은 높음, 민트는 ±3 Hz 이내입니다. 선택한 러그는 항상 주황색이에요. 크게 차이 나면 먼저 다시 재세요.','The dial starts at the target and switches to measured pitch. Blue means low, orange high or selected, mint within ±3 Hz. Recheck big deviations.'))+
  note(t('하피는 얇으니 과하게 조이지 마세요. 작은 음량으로 시작하고 마이크와 스피커를 번갈아 쓰세요. 측정값은 휴대폰과 소음에 따라 달라질 수 있어요.','Avoid overtightening the thin resonant head. Start at low volume. Mic and playback alternate. Room noise affects readings.'))+
  title('circle-help',t('분석과 공유','Analysis and sharing'))+
- note(t('Doctor에서 와이어 전후를, Lab에서 두 소리를 비교하세요. 기기에는 러그와 설정만 자동 저장돼요. 녹음은 탭에만 보관되며 WAV로 받을 수 있어요. Band에서는 주파수와 러그 수만 링크에 담아요.','Compare wire states in Doctor, clips in Lab. Settings and lug readings stay locally. Clips are temporary and exportable to WAV. Band links include only target pitches and lug count.'))+B('close',t('확인','Done'),'check','action')+'</div>')
+ note(t('Doctor에서 와이어 전후를, Lab에서 두 소리를 비교하세요. 기기에는 러그와 설정만 자동 저장돼요. 녹음은 탭에만 보관되며 WAV로 받을 수 있어요. Band에서는 파트와 크기, 주파수, 러그 수만 링크에 담아요.','Compare wire states in Doctor, clips in Lab. Settings and lug readings stay locally. Clips are temporary and exportable to WAV. Band links include the drum, size, target pitches and lug count.'))+B('close',t('확인','Done'),'check','action')+'</div>')
 }
 function demoClip(params,mode){return {...analyze(synth(44100,params,mode),44100),synthetic:true}}
 async function sounds(id){
  let [k,x,y]=id.split('-')
+ if(id==='centerHz')return play(id,()=>[{f:tomRows()[p].body,duration:1.8}])
+ if(id==='fill')return play(id,c=>[1,2,3].map(j=>{let s=partConfig(j);let x=synth(c.sampleRate,{a:s.a,b:s.b,tom:true,depth:10,body:tomRows(j)[s.p]?.body});return {x:x.subarray(0,c.sampleRate*(j===3?1.4:.51)),sr:c.sampleRate}}))
  if(id==='tone0'||id==='tone1'||id==='both')return play(id,()=>id==='both'?[{f:a,duration:1.35},{f:b,duration:1.35}]:[{f:id==='tone0'?a:b,duration:mode==='pulse'?1:90}])
 
  if(k==='clip')return play(id,()=>[clips[x]])
@@ -1943,6 +2098,9 @@ function clearRead(){samples=[];reading=null;dial()}
 async function dispatch(action){
  let [k,x,y]=action.split(':'),i=+x
  switch(k){
+ case 'picker':picker();break
+ case 'part':switchTo(i);break
+ case 'guides':$('dialog').close();guides();break
  case 'page':go(x);break
  case 'lang':en=!en;put('en',en);render();break
  case 'help':help();break
@@ -1969,7 +2127,7 @@ async function dispatch(action){
   learn[side]=[...(learn[side]||[]),{start,end,turn}].slice(-48);persist();$('dialog').close();saveHit(end,false);break}
  case 'clearCal':learn[side]=[];delete learn['matrix'+side];delete learn['session'+side];persist();$('dialog').close();dial();break
  case 'demo':{
-  stop();let sr=44100,f=target()?target()-5:193
+  stop();let sr=44100,f=target()?target()-5:part?(tomRows()[p]?.body||dimension()[1]):193
   let v=detect(Float32Array.from({length:sr*.22},(_,i)=>Math.exp(-i/(sr*.1))*(Math.sin(2*Math.PI*f*i/sr)+.3*Math.sin(2*Math.PI*f*1.47*i/sr))),sr,target(),false)
   reading=v;dial();$('read').scrollIntoView({block:'center'});$('tip').textContent=t('합성 예시 · 실제 측정에 저장되지 않아요.','Synthetic example · not saved.');let w=$('progress').querySelector('[data-do="write"]');if(w)w.disabled=true;reading=null;await play('demo',()=>[{f,duration:.42}]);break}
  case 'save':case 'publish':case 'room':stop();submitForm(k);break
@@ -1985,24 +2143,24 @@ async function dispatch(action){
  case 'toLab':clips.A=clips[x];lab='peaks';go('Lab');break
  case 'matchLab':lab='ab';go('Lab');break
  case 'lab':stop();lab=x;render();break
- case 'example':stop();if((clips.A||clips.B)&&!confirm(t('현재 비교 음원을 예시로 교체할까요?','Replace clips with examples?')))break;clips.A=demoClip({a:295,b:390,mute:1},'center');clips.B=demoClip({a:245,b:375},'center');render();break
+ case 'example':stop();if((clips.A||clips.B)&&!confirm(t('현재 비교 음원을 예시로 교체할까요?','Replace clips with examples?')))break;if(part){clips.A=demoClip({a,b,mute:1},'center');clips.B=demoClip({a:a-8,b:b-8},'center');render();break}clips.A=demoClip({a:295,b:390,mute:1},'center');clips.B=demoClip({a:245,b:375},'center');render();break
  case 'getSyn':Object.assign(synthState,{a,b});render();break
  case 'setSyn':apply({a:synthState.a,b:synthState.b,n});break
  case 'analyzeSyn':stop();clips.A=demoClip(synthState,'center');lab='peaks';render();break
  case 'favorite':saveTone(dataList[i]);$('tiles').innerHTML=tiles();break
- case 'use':{let v=dataList[i];apply(v,['artist','style'].includes(v.kind)?v.idx:undefined);break}
+ case 'use':{let v=dataList[i];apply(v,['artist','style','guide','brand'].includes(v.kind)?v.idx:undefined);break}
 
- case 'remove':{let r=dataList[i];if(r.kind==='saved'&&confirm(t('이 톤을 삭제할까요?','Remove this tone?'))){saved.splice(r.idx,1);put('saved',saved);render()}break}
+ case 'remove':{let r=dataList[i];if(r.kind==='saved'&&confirm(t('이 톤을 삭제할까요?','Remove this tone?'))){saved.splice(r.idx,1);put(savedKey(),saved);render()}break}
  case 'copy':try{await navigator.clipboard.writeText(roomURL());toast(t('링크를 복사했어요.','Copied.'))}catch{prompt(t('링크 복사','Copy link'),roomURL())}break
  case 'sendTune':try{await navigator.share({title:'drumtuna',url:roomURL()})}catch{}break
  case 'join':importTune($('roomcode').value);break
- case 'acceptTune':{const [a,b,n]=x.split(',').map(Number);$('dialog').close();apply({a,b,n});if(location.hash)history.replaceState({},'',location.pathname);break}
+ case 'acceptTune':{const [a,b,n,id=0,kit=kitIndex()]=x.split(',').map(Number);$('dialog').close();switchTo(id,kit);apply({a,b,n});if(location.hash)history.replaceState({},'',location.pathname);break}
 
  }
 }
 D.addEventListener('click',async e=>{
  if(e.target.id==='graph'){
-  let box=e.target.getBoundingClientRect(),f=round(65*Math.pow(5500/65,clamp(((e.clientX-box.left)*740/box.width-13)/710,0,1)))
+  let box=e.target.getBoundingClientRect(),f=round(50*Math.pow(5500/50,clamp(((e.clientX-box.left)*740/box.width-13)/710,0,1)))
   $('band').value=f;$('band').dispatchEvent(new Event('input',{bubbles:true}));if(player)stop();await sounds('filter-'+e.target.dataset.key);return
  }
  let btn=e.target.closest('[data-do]');if(!btn||(btn.dataset.busy&&btn.id!=='mic'))return
@@ -2020,14 +2178,16 @@ D.addEventListener('input',e=>{
 })
 D.addEventListener('change',async e=>{
  let el=e.target,k=el.id,v=el.value
- if(k==='preset'){let i=+v,r=window.original[i];if(r[1])apply({a:r[1],b:r[2],n},i);else{p=i;persist();$('freq0').focus()}}
+ if(k==='kit'){switchTo(part,+v);return}
+ if(k==='preset'){let i=+v;if(part){let z=tomRows()[i];if(z)apply({...z,n},i);else{p=i;persist();render();$('freq0').focus()}return}let r=window.original[i];if(r[1])apply({a:r[1],b:r[2],n},i);else{p=i;persist();$('freq0').focus()}}
  if(k==='count'&&+v!==n){apply({a,b,n:+v},p)}
  if(k==='freq0'||k==='freq1')setFreq(+k.slice(-1),+v)
  if(['voice','auto','lock'].includes(k)){cfg[k]=el.checked;persist();samples=[];dial();if(k==='voice')speak()}
  if(k==='category'){explore=v;$('tiles').innerHTML=tiles();paintPlay()}
 
  if(k==='audiofile'&&el.files.length){
-  try{putClip(fileslot,await audio.decode(el.files[0]))}catch{toast(t('32 MB 이하의 WAV, MP3, M4A 파일을 선택하세요.','Choose a supported audio file up to 32 MB.'))}el.value=''
+  const selection=configKey();
+  try{const clip=await audio.decode(el.files[0]);if(selection===configKey())putClip(fileslot,clip)}catch{toast(t('32 MB 이하의 WAV, MP3, M4A 파일을 선택하세요.','Choose a supported audio file up to 32 MB.'))}el.value=''
  }
 })
 D.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='manual')dispatch('commit');if(e.key==='Enter'&&e.target.id?.startsWith('freq'))e.target.blur()})
