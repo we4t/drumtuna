@@ -1525,18 +1525,30 @@ function advise(values,target,rows){
 const audio=(()=>{
 
 let ctx,output,stream,src,proc,silent,wake,worklet=false,epoch=0,playing=[],volume=.22,tm
+let captureRequested=false
+// Explicitly switch between the recording and media playback routes on iOS/WebKit.
+function sessionType(type){
+ try{const session=navigator.audioSession;if(session&&session.type!==type)session.type=type}catch{}
+}
+function restorePlayback(reset=false){
+ if(reset)sessionType('auto')
+ sessionType('playback')
+}
 const active=()=>!!stream
 function setvol(v){volume=v;if(output)output.gain.setTargetAtTime(v,ctx.currentTime,.012)}
 async function context(){
+ if(!captureRequested)restorePlayback()
  if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();output=ctx.createGain();output.gain.value=volume;output.connect(ctx.destination)}
  if(ctx.state!=='running')await ctx.resume()
  return ctx
 }
 function stop(){
+ const wasCapture=captureRequested||!!stream;captureRequested=false
  epoch++;clearTimeout(tm);for(let p of playing){try{p.stop();p.disconnect()}catch{}}playing=[]
  if(proc){proc.disconnect();if(proc.port)proc.port.onmessage=null;else proc.onaudioprocess=null}
  src?.disconnect();silent?.disconnect();stream?.getTracks().forEach(t=>t.stop());stream=src=proc=silent=null;wake?.release().catch(()=>{});wake=null
  window.speechSynthesis?.cancel()
+ restorePlayback(wasCapture)
 }
 async function play(make,finish){
  stop();const token=epoch,c=await context();if(token!==epoch)return
@@ -1559,10 +1571,19 @@ async function play(make,finish){
  tm=setTimeout(()=>{if(token===epoch){stop();finish()}},(t-c.currentTime)*1000)
 }
 async function mic(handle){
- stop();const token=epoch,c=await context()
+ stop();const token=epoch
  if(!navigator.mediaDevices?.getUserMedia)throw Error('https')
- const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}})
- if(token!==epoch){s.getTracks().forEach(t=>t.stop());return false}
+ captureRequested=true;sessionType('play-and-record')
+ let c,s
+ try{
+  c=await context();if(token!==epoch)return false
+  s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}})
+ }catch(e){
+  if(token!==epoch)return false
+  stop();throw e
+ }
+ if(token!==epoch){s.getTracks().forEach(t=>t.stop());if(!captureRequested)restorePlayback(true);return false}
+ sessionType('play-and-record')
  stream=s;src=c.createMediaStreamSource(s);silent=c.createGain();silent.gain.value=0;silent.connect(c.destination)
  if(c.audioWorklet&&!worklet)try{const srcURL=URL.createObjectURL(new Blob(["class Capture extends AudioWorkletProcessor{\n constructor(){super();this.buf=new Float32Array(1024);this.at=0}\n process(inputs){\n  const x=inputs[0]?.[0];if(!x)return true\n  for(let f of x){this.buf[this.at++]=f;if(this.at===1024){this.port.postMessage(this.buf);this.at=0}}\n  return true\n }\n}\nregisterProcessor('drumtuna-capture',Capture)\n"],{type:'text/javascript'}));try{await c.audioWorklet.addModule(srcURL);worklet=true}finally{URL.revokeObjectURL(srcURL)}}catch{}
  if(token!==epoch)return false
